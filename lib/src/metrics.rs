@@ -21,6 +21,8 @@ pub(crate) struct Metrics {
     outbound_traffic: prometheus::IntCounterVec,
     outbound_tcp_sockets: prometheus::IntGauge,
     outbound_udp_sockets: prometheus::IntGauge,
+    client_inbound_traffic: prometheus::IntCounterVec,
+    client_outbound_traffic: prometheus::IntCounterVec,
 }
 
 pub(crate) struct ClientSessionsCounter {
@@ -73,6 +75,20 @@ impl Metrics {
                 registry,
             )
             .map_err(prometheus_to_io_error)?,
+            client_inbound_traffic: prometheus::register_int_counter_vec_with_registry!(
+                "client_inbound_traffic_bytes",
+                "Bytes uploaded by clients, labelled by username",
+                &["username"],
+                registry,
+            )
+            .map_err(prometheus_to_io_error)?,
+            client_outbound_traffic: prometheus::register_int_counter_vec_with_registry!(
+                "client_outbound_traffic_bytes",
+                "Bytes downloaded by clients, labelled by username",
+                &["username"],
+                registry,
+            )
+            .map_err(prometheus_to_io_error)?,
             _registry: registry,
         }))
     }
@@ -98,6 +114,18 @@ impl Metrics {
     pub fn add_outbound_bytes(&self, protocol: Protocol, n: usize) {
         self.outbound_traffic
             .with_label_values(&[protocol.as_str()])
+            .inc_by(n as u64);
+    }
+
+    pub fn add_inbound_bytes_for(&self, username: &str, n: usize) {
+        self.client_inbound_traffic
+            .with_label_values(&[username])
+            .inc_by(n as u64);
+    }
+
+    pub fn add_outbound_bytes_for(&self, username: &str, n: usize) {
+        self.client_outbound_traffic
+            .with_label_values(&[username])
             .inc_by(n as u64);
     }
 

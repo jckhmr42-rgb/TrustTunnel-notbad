@@ -131,12 +131,32 @@ impl Tunnel {
             let tls_domain = self.downstream.tls_domain().to_string();
             let authentication_policy = self.authentication_policy.clone();
             let log_id = self.id.clone();
+            let client_username: Option<String> = request
+                .auth_info()
+                .ok()
+                .flatten()
+                .as_ref()
+                .and_then(username_for_metrics);
+
             let update_metrics = {
                 let metrics = context.metrics.clone();
                 let protocol = self.downstream.protocol();
-                move |direction, n| match direction {
-                    pipe::SimplexDirection::Incoming => metrics.add_inbound_bytes(protocol, n),
-                    pipe::SimplexDirection::Outgoing => metrics.add_outbound_bytes(protocol, n),
+                let client_username = client_username.clone();
+                move |direction, n| {
+                    match direction {
+                        pipe::SimplexDirection::Incoming => metrics.add_inbound_bytes(protocol, n),
+                        pipe::SimplexDirection::Outgoing => metrics.add_outbound_bytes(protocol, n),
+                    }
+                    if let Some(user) = client_username.as_deref() {
+                        match direction {
+                            pipe::SimplexDirection::Incoming => {
+                                metrics.add_inbound_bytes_for(user, n)
+                            }
+                            pipe::SimplexDirection::Outgoing => {
+                                metrics.add_outbound_bytes_for(user, n)
+                            }
+                        }
+                    }
                 }
             };
 
@@ -526,5 +546,21 @@ impl Tunnel {
                 ConnectionError::Io(e),
             )),
         }
+    }
+}
+
+fn username_for_metrics(source: &authentication::Source) -> Option<String> {
+    use base64::Engine as _;
+    let raw = match source {
+        authentication::Source::ProxyBasic(s) => s.as_ref(),
+        authentication::Source::Sni(s) => s.as_ref(),
+    };
+    let decoded = base64::engine::general_purpose::STANDARD.decode(raw).ok()?;
+    let text = String::from_utf8(decoded).ok()?;
+    let user = text.split(':').next()?.trim();
+    if user.is_empty() {
+        None
+    } else {
+        Some(user.to_string())
     }
 }
