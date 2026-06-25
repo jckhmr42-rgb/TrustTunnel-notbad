@@ -1,0 +1,28 @@
+name: build-endpoint
+on:
+  workflow_dispatch:
+  push:
+    branches: [notbad-per-user-metrics]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake curl make git libclang-dev
+      - name: Install Rust 1.85
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain 1.85 -y
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build endpoint
+        run: make endpoint/build
+      - name: Show version
+        run: ./target/release/trusttunnel_endpoint --version
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusttunnel_endpoint-linux-x86_64
+          path: target/release/trusttunnel_endpoint
